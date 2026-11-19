@@ -5,33 +5,24 @@ import 'screens/home_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-  await dotenv.load(fileName: ".env");
+    await dotenv.load(fileName: '.env');
   } catch (e) {
-    // Tetap jalankan aplikasi meskipun .env belum lengkap
+    debugPrint('Gagal memuat file .env: $e');
   }
-  runApp(const LogbookApp());
+  runApp(const MyApp());
 }
 
-class LogbookApp extends StatelessWidget {
-  const LogbookApp({super.key});
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Logbook Lab IoT Blockchain',
+      title: 'Logbook Lab IoT',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0F766E),
-          surface: const Color(0xFFF8FAFC),
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF1F5F9),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.lightBlue),
         useMaterial3: true,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF0F766E),
-          foregroundColor: Colors.white,
-          elevation: 0,
-        ),
       ),
       home: const HomeScreen(),
     );

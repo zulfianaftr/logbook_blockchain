@@ -1,134 +1,102 @@
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:web3dart/web3dart.dart' as web3;
-import 'package:wallet/wallet.dart' as wallet;
-import '../config/contract_abi.dart'; 
+import 'package:http/http.dart';
+import 'package:wallet/wallet.dart';
+import 'package:web3dart/web3dart.dart';
+import '../config/blockchain_config.dart';
+import '../models/peminjaman_model.dart';
 
-class Web3Service extends ChangeNotifier {
-  late web3.Web3Client _client;
-  late web3.EthPrivateKey _credentials;
-  late web3.DeployedContract _contract;
-  
-  late web3.ContractFunction _jumlahPinjaman;
-  late web3.ContractFunction _ambilPinjaman;
-  late web3.ContractFunction _pinjamAlat;
-  late web3.ContractFunction _kembalikanAlat;
+class Web3Service {
+  Web3Client? _client;
+  EthPrivateKey? _credentials;
+  DeployedContract? _contract;
 
-  List<dynamic> logbookList = [];
-  bool isLoading = true;
-
-  Web3Service() {
-    initWeb3();
-  }
+  String walletAddress = '';
 
   Future<void> initWeb3() async {
-    try {
-      final rpcUrl = 'https://sepolia.infura.io/v3/5e4f22a26977484fbe0de3916423b32f';
-      final privateKey = '1a9e86d782fd6f08ed53b8e74659b9695eff7b93d7c7ff44b274af23a5e37f09';
-      final contractAddress = '0x2A23D5BfD63f6Ed04AFB56407c38177E6A44010e';
+    _client = Web3Client(BlockchainConfig.rpcUrl, Client());
+    _credentials = EthPrivateKey.fromHex(BlockchainConfig.privateKey);
+    walletAddress = _credentials!.address.toString();
 
-      _client = web3.Web3Client(rpcUrl, http.Client());
-      _credentials = web3.EthPrivateKey.fromHex(privateKey);
-
-      _contract = web3.DeployedContract(
-        web3.ContractAbi.fromJson(logbookAbi, 'LogbookLab'),
-        wallet.EthereumAddress.fromHex(contractAddress),
-      );
-
-      _jumlahPinjaman = _contract.function('jumlahPinjaman');
-      _ambilPinjaman = _contract.function('ambilPinjaman');
-      _pinjamAlat = _contract.function('pinjamAlat');
-      _kembalikanAlat = _contract.function('kembalikanAlat');
-
-      await fetchLogbook();
-    } catch (e) {
-      print("Gagal inisialisasi Web3: $e");
-      isLoading = false;
-      notifyListeners();
-    }
+    final abi = ContractAbi.fromJson(
+      BlockchainConfig.contractAbi,
+      BlockchainConfig.contractName,
+    );
+    final address = EthereumAddress.fromHex(BlockchainConfig.contractAddress);
+    _contract = DeployedContract(abi, address);
   }
 
-  Future<void> fetchLogbook() async {
-    isLoading = true;
-    notifyListeners();
-    logbookList.clear();
-
-    try {
-      final countResult = await _client.call(
-        contract: _contract,
-        function: _jumlahPinjaman,
-        params: [],
-      );
-      int totalData = (countResult[0] as BigInt).toInt();
-
-      for (int i = 0; i < totalData; i++) {
-        final itemResult = await _client.call(
-          contract: _contract,
-          function: _ambilPinjaman,
-          params: [BigInt.from(i)],
-        );
-        
-        logbookList.add({
-          'id': i,
-          'namaAlat': itemResult[0].toString(),
-          'sudahDikembalikan': itemResult[1] as bool,
-          'waktuPinjam': (itemResult[2] as BigInt).toInt(),
-          'peminjam': itemResult[3].toString(),
-        });
-      }
-    } catch (e) {
-      print("Gagal mengambil data kontrak: $e");
+  Future<List<Peminjaman>> getSemuaPinjaman() async {
+    if (_client == null || _contract == null) {
+      throw Exception('Web3 belum terinisialisasi');
     }
+    final function = _contract!.function('getSemuaPinjaman');
+    final result = await _client!.call(
+      contract: _contract!,
+      function: function,
+      params: [],
+    );
 
-    isLoading = false;
-    notifyListeners();
+    final List<dynamic> rawList = result.first as List<dynamic>;
+    return rawList.map((item) {
+      final row = item as List<dynamic>;
+      return Peminjaman(
+        namaAlat: row[0].toString(),
+        sudahDikembalikan: row[1] as bool,
+        waktuPinjam: row[2] as BigInt,
+        peminjam: row[3].toString(),
+        sudahDihapus: row[4] as bool,
+      );
+    }).toList();
   }
 
-  Future<void> pinjamAlat(String namaAlat) async {
-    isLoading = true;
-    notifyListeners();
-
-    try {
-      await _client.sendTransaction(
-        _credentials,
-        web3.Transaction.callContract(
-          contract: _contract,
-          function: _pinjamAlat,
-          parameters: [namaAlat],
-        ),
-        chainId: 11155111,
-      );
-      
-      await Future.delayed(const Duration(seconds: 5));
-      await fetchLogbook();
-    } catch (e) {
-      print("Gagal meminjam alat: $e");
-      isLoading = false;
-      notifyListeners();
-    }
+  Future<String> pinjamAlat(String namaAlat) async {
+    final function = _contract!.function('pinjamAlat');
+    return await _client!.sendTransaction(
+      _credentials!,
+      Transaction.callContract(
+        contract: _contract!,
+        function: function,
+        parameters: [namaAlat],
+      ),
+      chainId: BlockchainConfig.chainId,
+    );
   }
 
-  Future<void> kembalikanAlat(int id) async {
-    isLoading = true;
-    notifyListeners();
+  Future<String> kembalikanAlat(int id) async {
+    final function = _contract!.function('kembalikanAlat');
+    return await _client!.sendTransaction(
+      _credentials!,
+      Transaction.callContract(
+        contract: _contract!,
+        function: function,
+        parameters: [BigInt.from(id)],
+      ),
+      chainId: BlockchainConfig.chainId,
+    );
+  }
 
-    try {
-      await _client.sendTransaction(
-        _credentials,
-        web3.Transaction.callContract(
-          contract: _contract,
-          function: _kembalikanAlat,
-          parameters: [BigInt.from(id)],
-        ),
-        chainId: 11155111,
-      );
+  Future<String> editNamaAlat(int id, String namaBaru) async {
+    final function = _contract!.function('editNamaAlat');
+    return await _client!.sendTransaction(
+      _credentials!,
+      Transaction.callContract(
+        contract: _contract!,
+        function: function,
+        parameters: [BigInt.from(id), namaBaru],
+      ),
+      chainId: BlockchainConfig.chainId,
+    );
+  }
 
-      await Future.delayed(const Duration(seconds: 5));
-      await fetchLogbook();
-    } catch (e) {
-      print("Gagal mengembalikan alat: $e");
-      isLoading = false;
-      notifyListeners();
-    }
+  Future<String> hapusPeminjaman(int id) async {
+    final function = _contract!.function('hapusPeminjaman');
+    return await _client!.sendTransaction(
+      _credentials!,
+      Transaction.callContract(
+        contract: _contract!,
+        function: function,
+        parameters: [BigInt.from(id)],
+      ),
+      chainId: BlockchainConfig.chainId,
+    );
   }
 }

@@ -1,17 +1,15 @@
-class LogbookItem {
-  final int id;
+class Peminjaman {
   final String namaAlat;
+  final bool sudahDikembalikan;
+  final BigInt waktuPinjam;
   final String peminjam;
-  final DateTime waktuPinjam;
-  final DateTime? waktuKembali;
-  final bool sudahKembali;
+  final bool sudahDihapus;
 
-  LogbookItem({
-    required this.id,
+  Peminjaman({
     required this.namaAlat,
-    required this.peminjam,
+    required this.sudahDikembalikan,
     required this.waktuPinjam,
-    this.waktuKembali,
-    required this.sudahKembali,
+    required this.peminjam,
+    required this.sudahDihapus,
   });
 }
